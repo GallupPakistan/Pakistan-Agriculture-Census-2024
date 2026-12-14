@@ -11,7 +11,7 @@ kpi_cards([
     ("Irrigated share", pct(r.irrigated_pct), "of cultivated area", "💧"),
     ("Livestock", fmt(r.livestock_total), "heads, all species", "🐄"),
     ("Tractors", fmt(r.tractors), f"{r.tractors_per_1000_acres:.1f} per 1,000 cultivated acres", "🚜"),
-])
+], trend=True)
 section("Where is it?", "pick an indicator — map and ranking update together")
 IND = {"Number of farms": "farms", "Farm area (acres)": "farm_area", "Cultivated area (acres)": "cultivated_area",
        "Cropped area (acres)": "cropped_area", "Average farm size (acres)": "avg_farm_size", "Cropping intensity (%)": "cropping_intensity",

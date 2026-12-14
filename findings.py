@@ -1,6 +1,6 @@
 """Auto-generated headline findings for any area (used by the Key Findings page and the PDF)."""
 import pandas as pd, numpy as np
-from lib import load, row, short, fmt, pct, irrigation_sources, parent_of, children, load_trends
+from lib import load, row, short, fmt, pct, irrigation_sources, parent_of, children, load_trends, trend_table, BIG_CHANGE
 
 SPECIES = {"cattle": "cattle", "buffaloes": "buffaloes", "goats": "goats", "sheep": "sheep", "camels": "camels", "asses": "asses"}
 CROPN = ["wheat", "rice", "cotton", "sugarcane", "maize", "fodder", "vegetables", "orchards", "oilseeds", "pulses", "jowar_bajra"]
@@ -24,14 +24,22 @@ def build(sel):
         add("🏡", "Scale", f"Pakistan has <b>{fmt(r.farms)}</b> farms operating <b>{fmt(r.farm_area)}</b> acres, of which <b>{fmt(r.cultivated_area)}</b> acres are cultivated.")
     else:
         add("🏡", "Scale", f"{name} has <b>{fmt(r.farms)}</b> farms on <b>{fmt(r.farm_area)}</b> acres — <b>{r.farms / pk.farms * 100:.1f}%</b> of Pakistan's farms and <b>{r.farm_area / pk.farm_area * 100:.1f}%</b> of its farm area.")
-    # 1b change since previous census (published for Pakistan and provinces)
-    if a in ("Pakistan", "Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan"):
-        T = load_trends(); t = T[T.area == a].set_index("item")
-        g = lambda i: t.loc[i, "pct"]
-        sg = lambda v: f"{'+' if v >= 0 else ''}{v:.0f}%"
-        add("📈", "Change since the last census", f"Since 2010, farms changed by <b>{sg(g('Number of farms'))}</b>, cultivated area by <b>{sg(g('Cultivated area (acres)'))}</b>, "
-            f"wheat area by <b>{sg(g('Wheat area (acres)'))}</b> and cotton area by <b>{sg(g('Cotton area (acres)'))}</b>. Since 2006 cattle grew <b>{sg(g('Total cattle'))}</b> and goats "
-            f"<b>{sg(g('Total goats'))}</b>; since 2004 tractors grew <b>{sg(g('Total tractors'))}</b>.")
+    # 1b change since previous census (PBS summary for Pakistan/provinces; earlier district reports elsewhere)
+    dt, dnotes, src = trend_table(sel["level"], a, sel.get("province"))
+    if len(dt):
+        tt = dt.set_index("item")
+        sg = lambda v: f"{'+' if v >= 0 else ''}{v:.0f}%" + (" ⚠" if src == "district" and not (BIG_CHANGE[0] <= v <= BIG_CHANGE[1]) else "")
+        parts = []
+        for yr, items in [(2010, [("farms", "Number of farms"), ("cultivated area", "Cultivated area (acres)"), ("wheat area", "Wheat area (acres)"), ("cotton area", "Cotton area (acres)")]),
+                          (2006, [("cattle", "Total cattle"), ("goats", "Total goats")]), (2004, [("tractors", "Total tractors")])]:
+            got = [f"{lab} <b>{sg(tt.loc[i, 'pct'])}</b>" for lab, i in items if i in tt.index and pd.notna(tt.loc[i, "pct"]) and int(tt.loc[i, "base_year"]) == yr]
+            if got: parts.append(f"since {yr}: " + ", ".join(got))
+        if parts:
+            txt = "Change " + "; ".join(parts) + "."
+            old_b = [n for n in dnotes if "old boundary" in n]
+            if old_b: txt += " Compared on the old district boundary (" + old_b[0].split("which is now ")[1].split(" —")[0] + ")."
+            if "⚠" in txt: txt += " ⚠ = unusually large change; earlier censuses were sample-based, so check before quoting."
+            add("📈", "Change since the last census", txt)
     # 2 smallholders / inequality
     t = (f"<b>{r.small_farm_pct:.0f}%</b> of farms are smaller than 5 acres but hold only <b>{r.small_farm_area_pct:.0f}%</b> of farm area, "
          f"while farms of 25 acres and more (<b>{r.large_farm_pct:.1f}%</b> of farms) hold <b>{r.large_farm_area_pct:.0f}%</b>. Average farm size is <b>{r.avg_farm_size:.1f} acres</b>.")

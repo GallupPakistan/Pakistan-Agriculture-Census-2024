@@ -7,7 +7,7 @@ kpi_cards([
     ("Tenant farms", pct(r.tenant_farms / r.farms * 100), f"{fmt(r.tenant_farms)} farms", "🤝"),
     ("Female-operated", pct(r.female_farm_pct), f"{fmt(r.female_farms)} farms", "👩‍🌾"),
     ("Fragmented farms", pct(r.fragmented_farms / r.farms * 100), f"{fmt(r.fragmented_farms)} farms in 2+ pieces", "🧩"),
-])
+], trend=True)
 ch = children(sel, kpi) if sel["level"] != "Province" else kpi[(kpi.level == "Division") & (kpi.province == sel["province"])]
 if ch.empty: ch = kpi[kpi.level == "Province"]
 section("Tenure and gender", "share of farms")
@@ -44,3 +44,8 @@ fd = pd.DataFrame({"pieces": ["Not fragmented", "2–3 pieces", "4–5 pieces", 
               fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 6-9 FREGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 10 OR MORE FREGMENTS")]})
 show(vbar(fd.pieces, fd.farms, "Farms by number of land pieces", "Farms"))
 table_toggle(ch[["admin", "farms", "owner_farms", "oct_farms", "tenant_farms", "male_farms", "female_farms", "fragmented_farms"]].round(0), "t_farms")
+
+section("Then vs now", "previous agricultural census (2010) compared with 2024")
+c1, c2 = st.columns(2)
+with c1: then_now(["Farms", "Tenure"], "Farms", items=["Number of farms", "Owner farms", "Owner-cum-tenant farms", "Tenant farms", "Fragmented farms"])
+with c2: then_now(["Land use", "Farms"], "Land (acres)", items=["Farm area (acres)", "Cultivated area (acres)", "Uncultivated area (acres)", "Cropped area (acres)", "Kharif crops area (acres)", "Rabi crops area (acres)"])

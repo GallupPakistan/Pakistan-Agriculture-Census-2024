@@ -21,17 +21,38 @@ IND = [("Number of farms", "farms"), ("Farm area (acres)", "farm_area"), ("Culti
        ("Sugarcane area (acres)", "sugarcane_area"), ("Maize area (acres)", "maize_area"), ("Fodder area (acres)", "fodder_area"), ("Cattle", "cattle"),
        ("Buffaloes", "buffaloes"), ("Goats", "goats"), ("Sheep", "sheep"), ("Camels", "camels"), ("Tractors", "tractors"), ("Tubewells", "tubewells"),
        ("Solar tubewells (% of tubewells)", "solar_tw_pct"), ("Tunnel-farming farms", "tunnel_farms")]
+TI = {"farms": "Number of farms", "farm_area": "Farm area (acres)", "cultivated_area": "Cultivated area (acres)", "cropped_area": "Cropped area (acres)",
+      "avg_farm_size": "Average farm size (acres)", "cropping_intensity": "Cropping intensity (%)", "wheat_area": "Wheat area (acres)", "rice_area": "Rice area (acres)",
+      "cotton_area": "Cotton area (acres)", "sugarcane_area": "Sugarcane area (acres)", "maize_area": "Maize area (acres)", "fodder_area": "Fodder area (acres)",
+      "cattle": "Total cattle", "buffaloes": "Total buffaloes", "goats": "Total goats", "sheep": "Total sheep", "camels": "Camels", "tractors": "Total tractors", "tubewells": "Tubewells"}
+DT_, DN_, _ = trend_table("District", d, prov)
+DTi = DT_.set_index("item") if len(DT_) else None
+def chg(col):
+    if DTi is None or TI.get(col) not in DTi.index: return "–"
+    x = DTi.loc[TI[col]]
+    if pd.isna(x.pct): return "–"
+    return f"{x.pct:+.0f}% (since {int(x.base_year)})" + (" ⚠" if not (BIG_CHANGE[0] <= x.pct <= BIG_CHANGE[1]) else "")
+_multi = [n for n in DN_ if "old boundary" in n]
+CHG = ("Change vs earlier census (whole old " + _multi[0].split("for the old ", 1)[1].split(" district")[0] + " district)") if _multi else "Change vs earlier census"
 rows = []
 for lab, col in IND:
     v = r[col]; rank = int(peers[col].rank(ascending=False, method="min")[peers.admin == d].iloc[0]) if pd.notna(v) else None
     share = (v / pr[col] * 100) if col not in RATE_COLS and pd.notna(v) and pr[col] else None
     warn = (d, TID.get(col)) in FL or (d == "Khyber District" and col in ("farms", "farm_area", "avg_farm_size"))
     rows.append({"Indicator": ("⚠️ " if warn else "") + lab, "District": fmt_for(col)(v), f"{prov}": fmt_for(col)(pr[col]),
-                 "District share of province": pct(share) if share is not None else "–", f"Rank in {prov} (of {len(peers)})": rank})
+                 "District share of province": pct(share) if share is not None else "–", f"Rank in {prov} (of {len(peers)})": rank,
+                 CHG: chg(col)})
 kpi_cards([("Farms", fmt(r.farms), f"{pct(r.farms / pr.farms * 100)} of {prov}", "🏡"), ("Cultivated area", fmt(r.cultivated_area), "acres", "🌱"),
            ("Irrigated share", pct(r.irrigated_pct), f"{prov}: {pct(pr.irrigated_pct)}", "💧"), ("Livestock", fmt(r.livestock_total), "heads, all species", "🐄")])
 with st.container(border=True):
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True, height=(len(rows) + 1) * 35 + 4)
+for n_ in [n for n in DN_ if "old boundary" in n][:1]: note("ℹ️ Earlier-census figures are for the old " + n_.split("for the old ", 1)[1] + ".")
+if DTi is None:
+    note("No earlier-census figures could be matched to this district.")
+else:
+    note("'Change vs earlier census' compares 2024 with the Agricultural Census 2010 (land & crops), Livestock Census 2006 and Agricultural Machinery Census 2004 district tables. "
+         "⚠ = change above +300% or below −75%: earlier censuses were sample-based, so such swings may partly reflect method or coverage." +
+         (" Land & crop figures have no 2010 comparison here: the 2010 district tables for Balochistan are not on the PBS website." if prov == "Balochistan" else ""))
 if any(r_["Indicator"].startswith("⚠️") for r_ in rows):
     note("⚠️ marks figures where PBS's own tables do not add up for this district (or, for Khyber, an implausible farm count). Values are shown as published.")
 from report import profile_pdf

@@ -41,6 +41,8 @@ div[class*="st-key-stickybar"] [data-testid="stButtonGroup"] button { border-rad
 div[class*="st-key-stickybar"] [data-testid="stButtonGroup"] { gap: 6px; flex-wrap: wrap; }
 .stPlotlyChart, .stPlotlyChart * { z-index: auto; }
 .maplibregl-map, .maplibregl-canvas-container, .js-plotly-plot .plotly .modebar { z-index: 1 !important; }
+.js-plotly-plot .svg-container:has(.maplibregl-map) > svg.main-svg:last-of-type { z-index: 5 !important; pointer-events: none; }
+.js-plotly-plot .plotly .modebar { z-index: 6 !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] span { color: #e9f5ef !important; font-weight: 500; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a[aria-current="page"] span { font-weight: 700; color: #ffffff !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNavSeparator"] { border-color: rgba(255,255,255,.18); }
@@ -81,6 +83,9 @@ section[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.18); }
 .kcard .ico { width:38px; height:38px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:19px; background: var(--g); box-shadow: 0 4px 10px rgba(0,0,0,.12); }
 .kcard .val { font-size: 28px; font-weight: 800; color: #12241c; margin-top: 6px; letter-spacing: -.5px; }
 .kcard .sub { font-size: 12.5px; color: #6b7a72; margin-top: 2px; min-height: 18px; }
+.kcard .tchip { display:inline-block; margin-top:8px; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px; }
+.kcard .tchip.up { background:#e6f4ec; color:#13734d; } .kcard .tchip.down { background:#fdecea; color:#b3261e; }
+.kcard .tchip .was { font-weight:500; opacity:.8; }
 /* chart containers */
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .stPlotlyChart),
 div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] [data-testid="stDataFrame"]),
@@ -201,14 +206,176 @@ def page_header(title, sel, subtitle):
 def section(title, cap=""):
     st.markdown(f'<div class="sec"><div class="bar"></div><div class="tt">{title}</div><div class="cap">{cap}</div></div>', unsafe_allow_html=True)
 
-def kpi_cards(items, cols=4):
-    """items: (label, value, sub, icon)"""
+# ---------- previous-census comparison ----------
+# Pakistan + provinces: PBS "at a glance" tables in the 2024 reports (trends.parquet).
+# Districts, divisions and Islamabad: earlier census district reports (Agricultural Census 2010, Livestock Census 2006,
+# Agricultural Machinery Census 2004), mapped to 2024 districts in trends_district.parquet. Where a district was split
+# after the earlier census, the comparison is made on the old boundary (all 2024 districts carved out of it together).
+TREND_AREAS = ("Pakistan", "Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan")
+BIG_CHANGE = (-75, 300)
+MIN_BASE = 100            # earlier-census values below this (acres / animals / machines) are too small for a % comparison   # % changes outside this range get a caution mark at district/division level
+
+@st.cache_data
+def load_dtrends():
+    return pd.read_parquet(os.path.join(DATA, "trends_district.parquet"))
+
+def _derive(d):
+    """add average farm size and cropping intensity from their parts (same census year)"""
+    d = d.set_index("item")
+    out = []
+    for item, num, den, mult in [("Average farm size (acres)", "Farm area (acres)", "Number of farms", 1),
+                                 ("Cropping intensity (%)", "Cropped area (acres)", "Cultivated area (acres)", 100)]:
+        if num in d.index and den in d.index and d.loc[den, "base"] > 0 and d.loc[den, "y2024"] > 0:
+            r = d.loc[num].copy(); r["base"] = d.loc[num, "base"] / d.loc[den, "base"] * mult
+            r["y2024"] = d.loc[num, "y2024"] / d.loc[den, "y2024"] * mult; r.name = item; out.append(r)
+    d = pd.concat([d, pd.DataFrame(out)]) if out else d
+    d["pct"] = np.where(d.base > 0, (d.y2024 - d.base) / d.base * 100, np.nan)
+    return d.reset_index().rename(columns={"index": "item"})
+
+@st.cache_data
+def trend_table(level, area, province=None):
+    """Previous-census vs 2024 for one selection. Returns (DataFrame[item, group, base_year, base, y2024, pct, note], notes, source)."""
+    G = load_trends(); grp = G[G.area == "Pakistan"].set_index("item").group.to_dict()
+    grp.update({"Irrigated area (acres)": "Land use"})
+    if level == "Pakistan" or (level == "Province" and area in TREND_AREAS):
+        d = G[G.area == area][["item", "group", "base_year", "base", "y2024", "pct", "note"]].dropna(subset=["base", "y2024"]).copy()
+        notes = sorted({n for n in d.note.fillna("") if n})
+        if area == "Punjab": notes.append("PBS's earlier Punjab figures include Islamabad, which is reported separately in 2024")
+        return d, notes, "glance"
+    T = load_dtrends(); adm = load()[2]
+    if level == "Division":
+        members = set(adm[(adm.level == "District") & (adm.division == area)].admin)
+    else:
+        members = {area}
+    T = T.assign(_ds=T.districts_2024.str.split("; "))
+    frames, notes = [], []
+    for yr, g in T.groupby("base_year"):
+        inside = g[g._ds.map(lambda s: set(s) <= members if level == "Division" else area in s)]
+        if inside.empty: continue
+        covered = set().union(*inside._ds)
+        if level == "Division" and covered != members:
+            gap = sorted(members - covered)
+            if gap: notes.append(f"No {yr} comparison for the division as a whole: the {yr} census has no figures for " + ", ".join(short(x) for x in gap))
+            else: notes.append(f"No {yr} comparison for the division as a whole: its old districts crossed today's division boundary")
+            continue
+        if level != "Division":
+            r = inside.iloc[0]
+            if r.n_districts > 1:
+                notes.append(f"{yr} census figures are for the old {r.old_units.replace(', ', ' + ')} district, which is now {', '.join(short(x) for x in r._ds)} — compared on that old boundary")
+        agg = inside.groupby("item", as_index=False)[["base", "y2024"]].sum()
+        agg["base_year"] = int(yr); frames.append(agg)
+    if not frames:
+        return pd.DataFrame(columns=["item", "group", "base_year", "base", "y2024", "pct", "note"]), notes, "district"
+    d = pd.concat([_derive(f) for f in frames], ignore_index=True)
+    d = d[~((d.base < MIN_BASE) & ~d["item"].isin(["Average farm size (acres)", "Cropping intensity (%)"]))]   # too small to compare
+    d["group"] = d["item"].map(grp).fillna("Other"); d["note"] = ""
+    big = d[(d.pct < BIG_CHANGE[0]) | (d.pct > BIG_CHANGE[1])]
+    if len(big):
+        notes.append("⚠ Very large changes (" + ", ".join(f"{i.replace(' (acres)', '')} {p:+.0f}%" for i, p in zip(big["item"][:4], big.pct[:4])) +
+                     ") can come from changes in census coverage or method (earlier censuses were sample-based) — check before quoting")
+    return d, notes, "district"
+
+def current_trends():
+    sel = st.session_state.get("sel") or {}
+    lvl, area = sel.get("level"), sel.get("area")
+    if not lvl: return None, [], None
+    d, notes, src = trend_table(lvl, area, sel.get("province"))
+    return (d if len(d) else None), notes, src
+
+def trend_area():
+    """kept for compatibility: label of the area that has a previous-census comparison, else None"""
+    d, _, _ = current_trends(); sel = st.session_state.get("sel") or {}
+    return sel.get("area") if d is not None else None
+
+_C = lambda *items: ("count", items)
+_R = lambda item, unit: ("rate", item, unit)
+_S = lambda num: ("share", num, "Number of farms")
+CARD_TREND = {
+    "farms": _C("Number of farms"), "number of farms": _C("Number of farms"),
+    "farm area": _C("Farm area (acres)"), "cultivated area": _C("Cultivated area (acres)"), "cropped area": _C("Cropped area (acres)"),
+    "avg farm size": _R("Average farm size (acres)", " ac"), "average farm size": _R("Average farm size (acres)", " ac"),
+    "cropping intensity": _R("Cropping intensity (%)", "%"),
+    "owner-operated": _S("Owner farms"), "tenant farms": _S("Tenant farms"), "fragmented farms": _S("Fragmented farms"),
+    "wheat": _C("Wheat area (acres)"), "wheat area": _C("Wheat area (acres)"), "rice": _C("Rice area (acres)"), "rice area": _C("Rice area (acres)"),
+    "cotton": _C("Cotton area (acres)"), "cotton area": _C("Cotton area (acres)"), "sugarcane": _C("Sugarcane area (acres)"), "sugarcane area": _C("Sugarcane area (acres)"),
+    "maize": _C("Maize area (acres)"), "maize area": _C("Maize area (acres)"), "fodder area": _C("Fodder area (acres)"),
+    "orchard area": _C("Orchard area (acres)"),
+    "cattle": _C("Total cattle"), "buffaloes": _C("Total buffaloes"), "goats": _C("Total goats"), "sheep": _C("Total sheep"),
+    "camels": _C("Camels"), "asses": _C("Asses"), "horses + mules": _C("Horses", "Mules"),
+    "tractors": _C("Total tractors"), "tubewells": _C("Tubewells"), "lift pumps": _C("Lift pumps"),
+}
+
+def trend_chip(label):
+    spec = CARD_TREND.get(str(label).strip().lower())
+    if not spec: return ""
+    d, _, src = current_trends()
+    if d is None: return ""
+    t = d.set_index("item")
+    try:
+        if spec[0] == "count":
+            b = sum(t.loc[i, "base"] for i in spec[1]); n = sum(t.loc[i, "y2024"] for i in spec[1]); yr = int(t.loc[spec[1][0], "base_year"])
+            if not (b > 0): return ""
+            p = (n - b) / b * 100; up = p >= 0
+            warn = " ⚠" if src == "district" and not (BIG_CHANGE[0] <= p <= BIG_CHANGE[1]) else ""
+            txt = f"{'▲' if up else '▼'} {abs(p):.0f}% since {yr}{warn} <span class='was'>({fmt(b)})</span>"
+        elif spec[0] == "rate":
+            b, yr = t.loc[spec[1], "base"], int(t.loc[spec[1], "base_year"]); n = t.loc[spec[1], "y2024"]; up = n >= b
+            txt = f"{'▲' if up else '▼'} was {b:.1f}{spec[2]} in {yr}" if b < 100 else f"{'▲' if up else '▼'} was {b:.0f}{spec[2]} in {yr}"
+        else:
+            b = t.loc[spec[1], "base"] / t.loc[spec[2], "base"] * 100; n = t.loc[spec[1], "y2024"] / t.loc[spec[2], "y2024"] * 100
+            yr = int(t.loc[spec[1], "base_year"]); up = n >= b
+            txt = f"{'▲' if up else '▼'} was {b:.1f}% in {yr}"
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return ""
+    return f'<div class="tchip {"up" if up else "down"}">{txt}</div>'
+
+def kpi_cards(items, cols=4, trend=False):
+    """items: (label, value, sub, icon). trend=True adds a 'since last census' chip where PBS gives a comparison."""
     html = '<div class="kgrid">'
     for i, it in enumerate(items):
         label, value, sub = it[0], it[1], it[2] or ""
         icon = it[3] if len(it) > 3 else "📊"
-        html += f'<div class="kcard" style="--g:{GRADS[i % len(GRADS)]}"><div class="row1"><div class="lab">{label}</div><div class="ico">{icon}</div></div><div class="val">{value}</div><div class="sub">{sub}</div></div>'
+        chip = trend_chip(label) if trend else ""
+        html += f'<div class="kcard" style="--g:{GRADS[i % len(GRADS)]}"><div class="row1"><div class="lab">{label}</div><div class="ico">{icon}</div></div><div class="val">{value}</div><div class="sub">{sub}</div>{chip}</div>'
     st.markdown(html + "</div>", unsafe_allow_html=True)
+
+def then_now(groups, title, items=None, exclude=()):
+    """Grouped bars: previous census vs 2024 for the current selection (any level where earlier figures exist)."""
+    sel = st.session_state.get("sel") or {}
+    d, notes, src = current_trends()
+    if d is not None:
+        d = d[d.group.isin(groups)]
+        if items: d = d[d["item"].isin(items)].assign(_o=lambda x: x["item"].map({i: n for n, i in enumerate(items)})).sort_values("_o")
+        d = d[~d["item"].isin(exclude)].dropna(subset=["base", "y2024"]).copy()
+        d = d[~d["item"].isin(["Average farm size (acres)", "Cropping intensity (%)"])]
+    if d is None or d.empty:
+        land = bool({"Farms", "Tenure", "Land use", "Crops"} & set(groups))
+        why = ("the Agricultural Census 2010 district tables for Balochistan are not available on the PBS website"
+               if land and sel.get("province") == "Balochistan" else "the earlier census did not publish these figures for this area")
+        note(f"{title}: no previous-census comparison here — {why}.")
+        return
+    yr = int(d.base_year.iloc[0]); lbl = short(sel.get("area", "Pakistan")) if sel.get("level") != "Pakistan" else "Pakistan"
+    d["label"] = d["item"].str.replace(" (acres)", "", regex=False)
+    if src == "district":
+        d["label"] = [l + (" ⚠" if not (BIG_CHANGE[0] <= p <= BIG_CHANGE[1]) else "") for l, p in zip(d.label, d.pct)]
+    fig = go.Figure()
+    for c, n, colr in [("base", str(yr), "#b9c4be"), ("y2024", "2024", "#1b7f5b")]:
+        fig.add_bar(y=d.label, x=d[c], name=n, orientation="h", marker=dict(color=colr, cornerradius=3),
+                    text=[fmt(v) for v in d[c]], textposition="outside", textfont=dict(size=11, color=TEXT), cliponaxis=False,
+                    customdata=d.pct, hovertemplate="%{y} — " + n + ": %{text}<br>Change: %{customdata:+.0f}%<extra></extra>")
+    fig.update_layout(barmode="group", title=f"{title} — {yr} vs 2024 ({lbl})", bargap=0.25, bargroupgap=0.08)
+    fig.update_xaxes(range=[0, np.nanmax(d[["base", "y2024"]].values) * 1.22], showticklabels=False, showgrid=False)
+    fig.update_yaxes(autorange="reversed")
+    show(style(fig, max(300, 52 * len(d) + 120)))
+    src_txt = ("Source: PBS 2024 provincial/national reports (\"at a glance\" tables)." if src == "glance" else
+               {2010: "Source: PBS Agricultural Census 2010 district tables", 2006: "Source: PBS Livestock Census 2006 district tables",
+                2004: "Source: PBS Agricultural Machinery Census 2004 district tables"}.get(yr, "") + "; 2024 from the dashboard data.")
+    big = d[~d.pct.between(*BIG_CHANGE)] if src == "district" else d.iloc[0:0]
+    shown = [n for n in notes if (not n.startswith("⚠") and (str(yr) in n or src == "glance"))]
+    for n_ in shown[:3]: note("ℹ️ " + n_ + ".")
+    if len(big): note("⚠ Marked items changed by more than " + f"{BIG_CHANGE[1]}% or fell by more than {-BIG_CHANGE[0]}%" +
+                      " — such swings can come from differences in census coverage or method (earlier censuses were sample-based); check before quoting.")
+    st.caption(src_txt)
 
 def show(fig, key=None):
     with st.container(border=True):
@@ -231,14 +398,39 @@ def sidebar_filters():
             qdiv, qdist = qp.get("division"), qp.get("district")
             if qdiv and ((adm.level == "Division") & (adm.province == qprov) & (adm.admin == qdiv)).any(): st.session_state["f_div"] = qdiv
             if qdist and ((adm.level == "District") & (adm.province == qprov) & (adm.admin == qdist)).any(): st.session_state["f_dist"] = qdist
-    p = st.sidebar.selectbox("Province", provs, key="f_prov")
-    d = dv = None
-    if p not in ("All Pakistan", "Islamabad"):
-        divs = adm[(adm.level == "Division") & (adm.province == p)].admin.tolist()
-        dv = st.sidebar.selectbox("Division", ["All divisions"] + divs, key="f_div", format_func=short)
+    D_ = adm[adm.level == "Division"].set_index("admin").province.to_dict()
+    DD = adm[adm.level == "District"].set_index("admin")
+    def _prov_changed():
+        st.session_state["f_div"] = "All divisions"; st.session_state["f_dist"] = "All districts"
+    def _div_changed():
+        v = st.session_state.get("f_div")
+        if v in D_: st.session_state["f_prov"] = D_[v]
+        st.session_state["f_dist"] = "All districts"
+    def _dist_changed():
+        v = st.session_state.get("f_dist")
+        if v in DD.index:
+            st.session_state["f_prov"] = DD.province[v]; st.session_state["f_div"] = DD.division[v]
+    p = st.sidebar.selectbox("Province", provs, key="f_prov", on_change=_prov_changed)
+    allp = p == "All Pakistan"
+    if p == "Islamabad":
+        st.sidebar.selectbox("Division", ["— (Islamabad has no divisions)"], disabled=True, key="f_div_isl")
+        st.sidebar.selectbox("District", ["— (Islamabad is one unit)"], disabled=True, key="f_dist_isl")
+        d = dv = None
+    else:
+        divs = sorted(D_) if allp else adm[(adm.level == "Division") & (adm.province == p)].admin.tolist()
+        dopts = ["All divisions"] + divs
+        if st.session_state.get("f_div") not in dopts: st.session_state["f_div"] = "All divisions"
+        dv = st.sidebar.selectbox("Division", dopts, key="f_div", on_change=_div_changed,
+                                  format_func=lambda a: short(a) + (f"  ({short(D_[a])})" if allp and a in D_ else ""))
         if dv == "All divisions": dv = None
-        dl = adm[(adm.level == "District") & (adm.province == p) & ((adm.division == dv) if dv else True)].admin.tolist()
-        d = st.sidebar.selectbox("District", ["All districts"] + sorted(dl), key="f_dist", format_func=short)
+        m_ = pd.Series(True, index=DD.index)
+        if not allp: m_ &= DD.province == p
+        if dv: m_ &= DD.division == dv
+        dl = DD[m_].index.tolist()
+        topts = ["All districts"] + sorted(dl)
+        if st.session_state.get("f_dist") not in topts: st.session_state["f_dist"] = "All districts"
+        d = st.sidebar.selectbox("District", topts, key="f_dist", on_change=_dist_changed,
+                                 format_func=lambda a: short(a) + (f"  ({short(DD.province[a])})" if allp and a in DD.index else ""))
         if d == "All districts": d = None
     area = d or dv or ("Pakistan" if p == "All Pakistan" else p)
     level = "District" if d else "Division" if dv else ("Pakistan" if p == "All Pakistan" else "Province")

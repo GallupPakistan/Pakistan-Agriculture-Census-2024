@@ -15,7 +15,7 @@ kpi_cards([
     ("Not irrigated", fmt(r.not_irrigated_area), "acres (barani, sailaba etc.)", "🌵"),
     ("Tubewells", fmt(r.tubewells), f"+ {fmt(r.lift_pumps)} lift pumps", "🛢️"),
     ("Solar tubewells", pct(r.solar_tw_pct), f"{fmt(r.tw_solar)} solar-powered", "☀️"),
-])
+], trend=True)
 section("Sources of irrigation", "acres actually irrigated, by source")
 c1, c2 = st.columns([2, 3])
 with c1:
@@ -47,3 +47,9 @@ section("Tubewells by power source", "share of tubewells")
 ch2 = ch.copy(); ch2["tw_other"] = ch2.tubewells - ch2[["tw_electric", "tw_solar", "tw_diesel"]].sum(axis=1)
 show(stacked(ch2, "admin", ["tw_electric", "tw_diesel", "tw_solar", "tw_other"], ["Electric", "Diesel", "Solar", "Petrol/other"], "Tubewells by operating power"))
 table_toggle(cs.round(0), "t_irr")
+
+section("Then vs now", "tubewells in the previous machinery census (2004) and 2024")
+c1, c2 = st.columns(2)
+with c1: then_now(["Tubewells & lift pumps", "Tubewell type"], "Tubewells and pumps")
+with c2: then_now(["Power source"], "Tubewells by power source")
+if trend_area(): st.caption("Solar was not a separate power source in the 2004 census; in 2024 it powers the largest number of tubewells (see the power-source chart above).")

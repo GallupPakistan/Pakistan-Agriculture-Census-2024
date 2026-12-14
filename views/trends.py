@@ -3,11 +3,21 @@ from lib import *
 facts, kpi, adm, geo = load(); sel = st.session_state["sel"]
 T = load_trends(); S = load_series()
 area = sel["province"] if sel["province"] in ("Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan") else "Pakistan"
-page_header(f"Trends — {short(area)}", sel, "How agriculture changed since the previous censuses: land & crops 2010 → 2024, livestock 2006 → 2024, machinery 2004 → 2024")
-if sel["level"] in ("Division", "District"):
-    note(f"PBS publishes census-to-census comparisons only for Pakistan and the provinces, so this page shows <b>{area}</b>.")
-if sel["province"] == "Islamabad":
-    note("Islamabad was part of Punjab in the earlier censuses and has no separate comparison, so this page shows <b>Pakistan</b>.")
+page_header(f"Trends — {short(area) if sel['level'] in ('Pakistan', 'Province') and sel['province'] != 'Islamabad' else short(sel['area'])}", sel,
+            "How agriculture changed since the previous censuses: land & crops 2010 → 2024, livestock 2006 → 2024, machinery 2004 → 2024")
+if sel["level"] in ("Division", "District") or sel["province"] == "Islamabad":
+    dsel, dnotes, _ = current_trends()
+    nm = short(sel["area"])
+    section(f"{nm}: previous census vs 2024", "compiled from the earlier census district reports")
+    if dsel is None:
+        note(f"No earlier-census figures can be matched to <b>{nm}</b> as a whole" + (": " + dnotes[0] if dnotes else "") + ".")
+    else:
+        c1, c2 = st.columns(2)
+        with c1: then_now(["Farms", "Land use", "Crops", "Tenure"], "Land & crops", items=["Number of farms", "Cultivated area (acres)", "Cropped area (acres)", "Wheat area (acres)", "Rice area (acres)", "Cotton area (acres)", "Sugarcane area (acres)", "Maize area (acres)", "Fodder area (acres)", "Orchard area (acres)"])
+        with c2:
+            then_now(["Cattle", "Buffaloes", "Sheep", "Goats", "Draught animals"], "Livestock", items=["Total cattle", "Total buffaloes", "Total goats", "Total sheep", "Camels", "Asses"])
+            then_now(["Tractors", "Tubewells & lift pumps"], "Machinery", items=["Total tractors", "Tubewells", "Lift pumps"])
+    section(f"{short(area)}: PBS summary comparison", "the rest of this page shows the province / national picture from the PBS 2024 reports")
 t = T[T.area == area].set_index("item")
 def ch(item):
     r = t.loc[item]; return r.base, r.y2024, r.pct
@@ -49,7 +59,7 @@ def sub(items, labels=None):
     return d
 
 with sticky_bar("tr"):
-    part = st.segmented_control("Show", ["🌾 Land & crops (2010 → 2024)", "🐄 Livestock (2006 → 2024)", "🚜 Machinery (2004 → 2024)", "🗺️ Provinces compared"],
+    part = st.segmented_control("Show", ["🌾 Land & crops (2010 → 2024)", "🐄 Livestock (2006 → 2024)", "🚜 Machinery (2004 → 2024)", "🗺️ Provinces compared", "🏘️ Districts compared"],
                                 default="🌾 Land & crops (2010 → 2024)", key="tr_part") or "🌾 Land & crops (2010 → 2024)"
 
 if part.startswith("🌾"):
@@ -126,6 +136,75 @@ if part.startswith("🗺️"):
     fig = style(fig, 680, legend=False); fig.update_layout(margin=dict(t=110), title=dict(y=0.98, yanchor="top"))
     show(fig)
     st.caption("Colours are capped at ±100%; labels show the actual change. ⚠️ Punjab's 2010 cotton, sugarcane and maize values are derived (PBS Punjab report repeats the national figure).")
+if part.startswith("🏘️"):
+    DT = load_dtrends().copy()
+    scope = sel["province"] if sel["province"] else None
+    if scope: DT = DT[DT.province == scope]
+    if sel.get("division"):
+        mem = set(adm[(adm.level == "District") & (adm.division == sel["division"])].admin)
+        DT = DT[DT.districts_2024.map(lambda s: bool(set(s.split("; ")) & mem))]
+    where = short(sel["division"]) if sel.get("division") else ("All Pakistan" if not scope else short(scope))
+    section("Change by district", f"{where} · earlier census district reports vs 2024")
+    IT = {"Number of farms": "Number of farms (2010)", "Cultivated area (acres)": "Cultivated area (2010)", "Cropped area (acres)": "Cropped area (2010)",
+          "Wheat area (acres)": "Wheat area (2010)", "Rice area (acres)": "Rice area (2010)", "Cotton area (acres)": "Cotton area (2010)",
+          "Sugarcane area (acres)": "Sugarcane area (2010)", "Maize area (acres)": "Maize area (2010)", "Fodder area (acres)": "Fodder area (2010)",
+          "Orchard area (acres)": "Orchard area (2010)", "Total cattle": "Cattle (2006)", "Total buffaloes": "Buffaloes (2006)", "Total goats": "Goats (2006)",
+          "Total sheep": "Sheep (2006)", "Camels": "Camels (2006)", "Total tractors": "Tractors (2004)", "Tubewells": "Tubewells (2004)"}
+    avail = [i for i in IT if i in set(DT["item"])]
+    with sticky_bar("trd"):
+        pick = st.selectbox("Indicator", avail, format_func=lambda i: IT[i], key="trd_item")
+    x = DT[(DT["item"] == pick) & (DT.base >= MIN_BASE)].copy()
+    x["flag"] = ~x.pct.between(*BIG_CHANGE)
+    # one row per 2024 district for the map (split districts share their old district's change)
+    rows = [(d_, r.pct, r.old_units, r.districts_2024, r.base, r.y2024, r.flag) for r in x.itertuples() for d_ in r.districts_2024.split("; ")]
+    m = pd.DataFrame(rows, columns=["admin", "pct", "old", "group", "base", "y2024", "flag"])
+    m = m[m.admin != "Islamabad"]
+    m["key"] = m.admin.map(lambda a: MAP_KEY.get(a, a)); m = m.drop_duplicates("key")
+    feats = [f for f in geo["features"] if f["id"] in set(m.key)]
+    m["txt"] = [f"{p:+.0f}%" + (" ⚠" if fl else "") for p, fl in zip(m.pct, m.flag)]
+    m["hov"] = [f"{fmt(b)} → {fmt(y)}" + (f"<br>compared on old boundary: {o.title()}" if ";" in g else "") for b, y, o, g in zip(m.base, m.y2024, m.old, m.group)]
+    lons = [c[0] for f in feats for poly in f["geometry"]["coordinates"] for c in poly[0]]; lats = [c[1] for f in feats for poly in f["geometry"]["coordinates"] for c in poly[0]]
+    span = max(max(lons) - min(lons), (max(lats) - min(lats)) * 1.3) if lons else 18
+    fig = px.choropleth_map(m, geojson={"type": "FeatureCollection", "features": feats}, locations="key", featureidkey="id", color=m.pct.clip(-100, 100),
+                            color_continuous_scale=[[0, "#b3261e"], [0.5, "#f4f4f2"], [1, "#13734d"]], range_color=[-100, 100], map_style="white-bg",
+                            custom_data=["admin", "txt", "hov"], center=dict(lon=(max(lons) + min(lons)) / 2 if lons else 69, lat=(max(lats) + min(lats)) / 2 if lats else 30),
+                            zoom=max(3.2, min(9, 8.6 - np.log2(max(span, 0.05)) - 0.35)), opacity=0.95)
+    fig.update_traces(marker_line_color="#ffffff", marker_line_width=0.8, hovertemplate="<b>%{customdata[0]}</b><br>Change: %{customdata[1]}<br>%{customdata[2]}<extra></extra>")
+    fig.update_layout(title=f"{IT[pick]} → 2024: change (%)", coloraxis_colorbar=dict(title=None, ticksuffix="%", thickness=12, len=0.75))
+    c1, c2 = st.columns([3, 2])
+    with c1: show(style(fig, 560, legend=False))
+    with c2:
+        r = x.sort_values("pct").dropna(subset=["pct"])
+        r["label"] = [(", ".join(short(a) for a in g.split("; ")) if len(g) < 60 else o.title() + " (old district)") + (" ⚠" if f else "") for g, o, f in zip(r.districts_2024, r.old_units, r.flag)]
+        top = pd.concat([r.head(8), r.tail(8)]).drop_duplicates("group")
+        col = np.where(top.pct >= 0, "#1b7f5b", "#d94841")
+        f2 = go.Figure(go.Bar(x=top.pct.clip(-100, 400), y=top.label, orientation="h", marker=dict(color=col, cornerradius=4),
+                              text=[f"{p:+.0f}%" for p in top.pct], textposition="outside", cliponaxis=False, textfont=dict(size=11, color=TEXT),
+                              hovertemplate="%{y}: %{text}<extra></extra>"))
+        lo, hi = min(top.pct.clip(-100, 400).min(), 0), max(top.pct.clip(-100, 400).max(), 0); pad = (hi - lo) * 0.25 + 5
+        f2.update_layout(title="Largest falls and rises"); f2.update_yaxes(autorange="reversed")
+        f2.update_xaxes(range=[lo - pad, hi + pad], ticksuffix="%", zeroline=True, zerolinecolor="#9aa8a1")
+        show(style(f2, 560, legend=False))
+    if sel["level"] == "District":
+        me = x[x.districts_2024.str.split("; ").map(lambda s: sel["district"] in s)]
+        if len(me):
+            r_ = me.iloc[0]
+            insight(f"<b>{short(sel['district'])}</b>: {IT[pick]} {fmt(r_.base)} → {fmt(r_.y2024)} in 2024 (<b>{r_.pct:+.0f}%</b>)" +
+                    (f", measured on the old {r_.old_units.title()} boundary" if r_.n_districts > 1 else "") + (" ⚠" if r_.flag else "") + ".")
+        else:
+            note(f"No earlier figure for {short(sel['district'])} on this indicator.")
+    note("Districts created after the earlier census are compared on the old boundary: e.g. Sujawal + Thatta against old Thatta, the seven Karachi districts against old Karachi. "
+         "They share one colour on the map. Areas with fewer than 100 (acres / animals / machines) in the earlier census are left out. ⚠ marks changes above +300% or below −75%, which can come from differences in census coverage or method (earlier censuses were sample-based) — check before quoting.")
+    if pick in IT and IT[pick].endswith("(2010)") and (not scope or scope == "Balochistan"):
+        note("Balochistan has no 2010 comparison: the Agricultural Census 2010 district tables for Balochistan are not available on the PBS website. Kurram, Orakzai and North/South Waziristan were not covered in 2010.")
+    tb2 = x.assign(**{"2024 districts": x.districts_2024, "Earlier district(s)": x.old_units.str.title()})[["province", "Earlier district(s)", "2024 districts", "base_year", "base", "y2024", "pct", "flag"]]
+    tb2["flag"] = np.where(tb2.flag, "⚠ large change", "")
+    tb2 = tb2.rename(columns={"province": "Province", "base_year": "Earlier census", "base": "Earlier value", "y2024": "2024 value", "pct": "Change (%)", "flag": "Check"}).sort_values(["Province", "2024 districts"])
+    with st.container(border=True):
+        st.dataframe(tb2.round({"Change (%)": 1, "Earlier value": 0, "2024 value": 0}), width="stretch", hide_index=True, height=380)
+    st.download_button("⬇️ Download district comparison (CSV)", tb2.to_csv(index=False).encode(), f"district_trends_{pick[:20]}.csv", "text/csv")
+    st.caption("Sources: PBS Agricultural Census 2010 (Punjab, Sindh, KP district tables), Livestock Census 2006 and Agricultural Machinery Census 2004 provincial reports; 2024 from the dashboard data. "
+               "Earlier district totals were checked to add up exactly to the provincial totals in the same reports and to PBS's 2024 summary tables.")
 section("All comparison figures", f"{short(area)} · as published in the PBS 2024 census reports")
 tb = t.reset_index()[["section", "group", "item", "base_year", "base", "y2024", "pct", "note"]].rename(columns={
     "section": "Section", "group": "Group", "item": "Item", "base_year": "Previous census", "base": "Previous value", "y2024": "2024 value", "pct": "Change (%)", "note": "Note"})

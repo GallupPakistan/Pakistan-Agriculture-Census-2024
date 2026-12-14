@@ -20,7 +20,7 @@ kpi_cards([
     ("Wheat", fmt(r.wheat_area), "acres", "🌾"), ("Rice", fmt(r.rice_area), "acres", "🍚"),
     ("Cotton", fmt(r.cotton_area), "acres", "☁️"), ("Sugarcane", fmt(r.sugarcane_area), "acres", "🎋"),
     ("Maize", fmt(r.maize_area), "acres", "🌽"), ("Tunnel farming", fmt(r.tunnel_farms), f"farms · {fmt(r.tunnel_area)} acres", "⛺"),
-])
+], trend=True)
 section("Crop mix and seasons")
 c1, c2 = st.columns([3, 2])
 with c1:
@@ -63,7 +63,7 @@ if crop == "Rice" and v_area:
     bas = cx.get("FARMS REPORTING PADDY | ONLY BASMATI | AREA", 0) + cx.get("FARMS REPORTING PADDY | MORE THAN ONE VARIETY | AREA BASMATI", 0)
     cards[2] = ("Basmati share", pct(bas / v_area * 100, 0), "of rice area", "🍚")
 if mk and mr: cards[3] = ("Kharif / Rabi", f"{cx.get(mk, 0) / v_area * 100:.0f}% / {cx.get(mr, 0) / v_area * 100:.0f}%" if v_area else "–", "share of area by season", "🗓️")
-kpi_cards(cards)
+kpi_cards(cards, trend=True)
 c1, c2 = st.columns([3, 2])
 with c1: map_or_note(district_frame(sel, kpi), col, f"{crop} area by district ({unit})", f"{crop} area", sel)
 with c2: show(compare_chart(sel, kpi, col, f"{crop} ({unit})"))
@@ -88,3 +88,6 @@ ft = ft[ft.measure == "NUMBER OF FRUIT TREES | TOTAL"][["category", "value"]].re
 ft = ft[ft.trees > 0]; ft["fruit"] = ft.fruit.str.title().str.replace("(2Nd Listing)", "(2nd listing)", regex=False)
 show(hbar(ft, "trees", "fruit", "Fruit trees — top 12", "Trees", top=12, color="#c2410c"))
 st.caption("More on fruits — by kind, bearing age and district — on the 🍊 Fruits & Orchards page.")
+
+section("Then vs now", "crop areas in the previous census (2010) and 2024")
+then_now(["Crops"], "Crop area (acres)")

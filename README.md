@@ -55,3 +55,13 @@ Note: apps on the free tier sleep after a few days without visitors; the first v
 ## Data
 Source: Pakistan Bureau of Statistics, https://www.pbs.gov.pk/content/agriculture-census.
 Cleaning, validation and known PBS issues are documented in `Validation_Report.xlsx` (separate folder).
+
+## District trends (earlier censuses)
+`data/trends_district.parquet` compares 2024 with the PBS Agricultural Census 2010 (Punjab, Sindh, KP district tables),
+Livestock Census 2006 and Agricultural Machinery Census 2004 provincial reports (zip: `Agri_Census_Previous_Years_PBS.zip`).
+To rebuild: convert the PDFs to text with `pdftotext -layout`, then
+```
+python etl/build_old.py "<folder with the 3 census folders>" old_raw.parquet
+python etl/build_district_trends.py old_raw.parquet data/kpi.parquet data/trends_district.parquet
+```
+Districts split after the earlier census are compared on the old boundary; F.R. regions are counted with the district they merged into.

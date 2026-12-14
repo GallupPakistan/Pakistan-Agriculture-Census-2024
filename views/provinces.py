@@ -56,3 +56,20 @@ dd = pd.DataFrame({"ind": [short(a) for a in pv.index], "A": ir.values, "B": un.
 show(grouped_hbar(dd, "ind", ["A", "B"], ["Irrigated farms", "Un-irrigated farms"], "Cropping intensity (%) — irrigated vs un-irrigated farms", text_fmt=lambda v: f"{v:.0f}%"))
 insight(f"Irrigated farms crop their land <b>{ir['Pakistan'] / 100:.2f}</b> times a year on average against <b>{un['Pakistan'] / 100:.2f}</b> for un-irrigated farms (Pakistan).")
 st.download_button("⬇️ Download province table (CSV)", pd.DataFrame(rows).to_csv(index=False).encode(), "provinces_at_a_glance.csv", "text/csv")
+section("Change since the previous census", "% change by province — land & crops vs 2010, livestock vs 2006, machinery vs 2004")
+T = load_trends()
+ITEMS = ["Number of farms", "Farm area (acres)", "Average farm size (acres)", "Cultivated area (acres)", "Cropped area (acres)", "Wheat area (acres)", "Rice area (acres)",
+         "Cotton area (acres)", "Sugarcane area (acres)", "Maize area (acres)", "Orchard area (acres)", "Total cattle", "Total buffaloes", "Total goats", "Total sheep",
+         "Camels", "Total tractors", "Tubewells"]
+tt = T[T["item"].isin(ITEMS)].pivot_table(index="item", columns="area", values="pct", aggfunc="first").reindex(ITEMS)
+yrs = T.drop_duplicates("item").set_index("item").base_year.reindex(ITEMS)
+tt = tt[["Pakistan", "Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan"]].rename(columns={"Khyber Pakhtunkhwa": "KP"})
+isl, _, _ = trend_table("Province", "Islamabad", "Islamabad")
+tt["Islamabad"] = isl.set_index("item").pct.reindex(ITEMS).values if len(isl) else np.nan
+fig = go.Figure(go.Heatmap(z=tt.values, x=tt.columns, y=[f"{i.replace(' (acres)', '')} (since {int(y)})" for i, y in zip(tt.index, yrs)],
+                           zmid=0, zmin=-100, zmax=100, colorscale=[[0, "#e8857c"], [0.5, "#f4f4f2"], [1, "#5fbf8f"]], showscale=False,
+                           text=[[("" if pd.isna(v) else f"{v:+.0f}%") for v in r] for r in tt.values], texttemplate="<b>%{text}</b>", textfont=dict(size=12, color="#12241c"),
+                           hovertemplate="%{y} — %{x}: %{text}<extra></extra>", xgap=3, ygap=3))
+fig.update_layout(title=None); fig.update_yaxes(autorange="reversed"); fig.update_xaxes(side="top", tickfont=dict(size=13, color=TEXT))
+fig = style(fig, 40 * len(tt) + 100, legend=False); fig.update_layout(margin=dict(t=40)); show(fig)
+note("Earlier censuses were sample-based; 2024 is a complete count. Punjab 2010 values for cotton, sugarcane, maize and fodder are derived (Pakistan minus other provinces) because the PBS Punjab report repeats the national figure. Islamabad's figures come from the earlier census district tables (it was reported inside Punjab then), so PBS's earlier Punjab totals also include it.")

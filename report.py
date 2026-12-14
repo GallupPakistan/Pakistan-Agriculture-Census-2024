@@ -60,7 +60,14 @@ def profile_pdf(district, division, province, rows):
     pdf = PDF(f"District Profile — {short(district)}", f"{short(division)} Division, {province} · Pakistan Agricultural Census 2024 Dashboard")
     df = pd.DataFrame(rows)
     df["Indicator"] = df["Indicator"].str.replace("⚠️ ", "(!) ", regex=False)
-    table(pdf, df, [64, 28, 30, 34, 34])
+    whole = [c for c in df.columns if c.startswith("Change vs earlier census (")]
+    df = df.rename(columns=lambda c: "Rank" + c[c.index(" (of"):] if c.startswith("Rank in") else {"District share of province": "Share of prov."}.get(c, c) if not c.startswith("Change vs earlier") else "Change vs earlier")
+    if "Change vs earlier" in df: df["Change vs earlier"] = df["Change vs earlier"].str.replace("⚠", "(!)", regex=False)
+    table(pdf, df, [50, 24, 26, 28, 28, 34] if df.shape[1] == 6 else [64, 28, 30, 34, 34])
     if df["Indicator"].str.startswith("(!)").any():
         pdf.ln(3); pdf.set_font("dv", "", 8); pdf.multi_cell(0, 4.5, "(!) PBS's own tables do not add up for this figure, or the figure looks implausible; shown as published.")
+    if "Change vs earlier" in df:
+        pdf.ln(2); pdf.set_font("dv", "", 8); pdf.multi_cell(0, 4.5, "Change vs earlier: 2024 compared with the Agricultural Census 2010 (land & crops), Livestock Census 2006 and Agricultural Machinery Census 2004. (!) = change above +300% or below -75%; earlier censuses were sample-based, so check before quoting.")
+    if whole:
+        pdf.ln(2); pdf.set_font("dv", "", 8); pdf.multi_cell(0, 4.5, "The change column compares the " + whole[0].split("(", 1)[1].rstrip(")") + ", because the district was split after the earlier census.")
     return bytes(pdf.output())

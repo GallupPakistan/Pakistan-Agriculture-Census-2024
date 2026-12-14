@@ -4,7 +4,7 @@ facts, kpi, adm, geo = load(); sel = st.session_state["sel"]; r = row(kpi, sel["
 page_header(f"Livestock — {scope_label(sel)}", sel, "Animals, breeds and herd sizes")
 kpi_cards([("Cattle", fmt(r.cattle), "heads", "🐄"), ("Buffaloes", fmt(r.buffaloes), "heads", "🐃"), ("Goats", fmt(r.goats), "heads", "🐐"), ("Sheep", fmt(r.sheep), "heads", "🐑"),
            ("Camels", fmt(r.camels), "heads", "🐪"), ("Asses", fmt(r.asses), "heads", "🫏"), ("Horses + mules", fmt(r.horses + r.mules), "heads", "🐎"),
-           ("Milch cows & buffaloes", fmt(r.milch_animals), "in households reporting milch animals", "🥛")])
+           ("Milch cows & buffaloes", fmt(r.milch_animals), "in households reporting milch animals", "🥛")], trend=True)
 section("Where are the animals?", "choose an animal")
 SP = {"Cattle": "cattle", "Buffaloes": "buffaloes", "Goats": "goats", "Sheep": "sheep", "Camels": "camels", "Asses": "asses", "Horses": "horses", "Mules": "mules"}
 with sticky_bar("ls"):
@@ -41,3 +41,6 @@ if sp in BT:
     if hm:
         hh = h[(h.measure == hm[0]) & (h.category != "TOTAL")][["category", "value"]]
         with c2: show(vbar(hh.category.str.title().str.replace(" Animals", "").str.replace(f" {sp}", "", case=False), hh.value, f"Households keeping {sp.lower()}, by herd size", "Households", h=420))
+
+section("Then vs now", "livestock in the previous census (2006) and 2024")
+then_now(["Cattle", "Buffaloes", "Sheep", "Goats", "Draught animals"], "Animals (heads)", items=["Total cattle", "In-milk cows", "Total buffaloes", "In-milk buffaloes", "Total sheep", "Total goats", "Camels", "Horses", "Mules", "Asses"])

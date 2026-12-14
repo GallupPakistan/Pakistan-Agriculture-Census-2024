@@ -3,7 +3,7 @@ from lib import *
 facts, kpi, adm, geo = load(); sel = st.session_state["sel"]; r = row(kpi, sel["area"])
 page_header(f"Machinery — {scope_label(sel)}", sel, "Tractors, tubewells and implements in use")
 kpi_cards([("Tractors", fmt(r.tractors), "all ownership types", "🚜"), ("Tractor density", f"{r.tractors_per_1000_acres:.1f}", "per 1,000 cultivated acres", "📏"),
-           ("Tubewells", fmt(r.tubewells), "", "🛢️"), ("Lift pumps", fmt(r.lift_pumps), "", "⛽")])
+           ("Tubewells", fmt(r.tubewells), "", "🛢️"), ("Lift pumps", fmt(r.lift_pumps), "", "⛽")], trend=True)
 section("Tractors and tubewells by district")
 with sticky_bar("mc"):
     c0a, c0b = st.columns([1, 3])
@@ -58,3 +58,8 @@ with c2:
     fig.add_scatter(x=tot, y=p.implement, mode="text", text=[fmt(v) for v in tot], textposition="middle right", textfont=dict(color=TEXT, size=11.5), showlegend=False, hoverinfo="skip")
     fig.update_xaxes(range=[0, tot.max() * 1.2], showticklabels=False)
     show(fig)
+
+section("Then vs now", "machinery in the previous census (2004) and 2024")
+c1, c2 = st.columns(2)
+with c1: then_now(["Tractors", "Tractors by make"], "Tractors")
+with c2: then_now(["Implements owned"], "Implements")

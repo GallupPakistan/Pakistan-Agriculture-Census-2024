@@ -7,6 +7,14 @@ with st.container(border=True):
 **Source.** Pakistan Bureau of Statistics (PBS), *7th Agricultural Census 2024 — Integrated Digital Count* (agriculture, livestock and machinery censuses combined).
 National and provincial statistical tables (Tables 1.1–8.16), downloaded from [pbs.gov.pk](https://www.pbs.gov.pk/content/agriculture-census) in December 2026.
 
+**Earlier censuses (for trends).** Pakistan and province comparisons use the "at a glance" tables in PBS's 2024 national and provincial reports.
+District and division comparisons use the earlier PBS reports: *Agricultural Census 2010* (Punjab, Sindh and Khyber Pakhtunkhwa district tables — the Balochistan
+tables are not on the PBS website), *Livestock Census 2006* and *Agricultural Machinery Census 2004* (all four provinces). Every earlier district table was checked:
+its districts add up exactly to the province total in the same report, and the province totals equal PBS's 2024 summary tables.
+Districts created after the earlier census are compared on the old boundary (for example Sujawal + Thatta against old Thatta, the seven Karachi districts against old Karachi);
+the former tribal areas (F.R. regions) are counted with the districts they merged into. Earlier censuses were sample-based and 2024 is a complete count, so very large
+district changes (above +300% or below −75%) are marked ⚠.
+
 **Coverage.** Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan and Islamabad, down to 137 districts (incl. Cholistan Area and Malakand Protected Area).
 Gilgit-Baltistan and AJK are not in the published district tables.
 
