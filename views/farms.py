@@ -1,0 +1,35 @@
+import streamlit as st, pandas as pd
+from lib import *
+facts, kpi, adm, geo = load(); sel = st.session_state["sel"]; r = row(kpi, sel["area"])
+page_header(f"Farms & Land — {scope_label(sel)}", sel, "Who operates the land, how it is held, and how it is used")
+kpi_cards([
+    ("Owner-operated", pct(r.owner_farms / r.farms * 100), f"{fmt(r.owner_farms)} farms", "🏠"),
+    ("Tenant farms", pct(r.tenant_farms / r.farms * 100), f"{fmt(r.tenant_farms)} farms", "🤝"),
+    ("Female-operated", pct(r.female_farm_pct), f"{fmt(r.female_farms)} farms", "👩‍🌾"),
+    ("Fragmented farms", pct(r.fragmented_farms / r.farms * 100), f"{fmt(r.fragmented_farms)} farms in 2+ pieces", "🧩"),
+])
+ch = children(sel, kpi) if sel["level"] != "Province" else kpi[(kpi.level == "Division") & (kpi.province == sel["province"])]
+if ch.empty: ch = kpi[kpi.level == "Province"]
+section("Tenure and gender", "share of farms")
+c1, c2 = st.columns(2)
+with c1: show(stacked(ch, "admin", ["owner_farms", "oct_farms", "tenant_farms"], ["Owner", "Owner-cum-tenant", "Tenant"], "Tenure of farms"))
+with c2: show(stacked(ch, "admin", ["male_farms", "female_farms"], ["Male-operated", "Female-operated"], "Farms by gender of operator"))
+section("Land utilization", "how farm area is used")
+lu = get(facts, "3.4", area=sel["area"], category="TOTAL").set_index("measure").value
+parts = {"Cultivated": r.cultivated_area,
+         "Culturable waste — waterlogged/saline": lu.get("FARM AREA UN-CULTIVATED | CULTURABLE WASTE | WATER LOGGED AND SALINED | AREA"),
+         "Culturable waste — other": lu.get("FARM AREA UN-CULTIVATED | CULTURABLE WASTE | OTHER | AREA"),
+         "Forest": lu.get("FARM AREA UN-CULTIVATED | FOREST | AREA"), "Un-cultivable": lu.get("FARM AREA UN-CULTIVATED | UN-CULTIVABLE | AREA")}
+d = pd.DataFrame({"use": list(parts), "acres": list(parts.values())}).dropna()
+c1, c2 = st.columns([2, 3])
+with c1: show(hbar(d, "acres", "use", f"Farm area by use (acres)", "Acres"))
+with c2:
+    dd = district_frame(sel, kpi).assign(uncult_pct=lambda x: x.uncultivated_area / x.farm_area * 100)
+    map_or_note(dd, "uncult_pct", "Uncultivated share of farm area by district", "Uncultivated", sel)
+section("Fragmentation", "farms by number of separate land pieces")
+fr = get(facts, "2.1", area=sel["area"], category="TOTAL").set_index("measure").value
+fd = pd.DataFrame({"pieces": ["Not fragmented", "2–3 pieces", "4–5 pieces", "6–9 pieces", "10 or more"],
+    "farms": [fr.get("FARMS NOT FRAGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 2-3 FRAGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 4-5 FREGMENTED"),
+              fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 6-9 FREGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 10 OR MORE FREGMENTS")]})
+show(vbar(fd.pieces, fd.farms, "Farms by number of land pieces", "Farms"))
+table_toggle(ch[["admin", "farms", "owner_farms", "oct_farms", "tenant_farms", "male_farms", "female_farms", "fragmented_farms"]].round(0), "t_farms")
