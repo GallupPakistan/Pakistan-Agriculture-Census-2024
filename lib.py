@@ -41,6 +41,8 @@ div[class*="st-key-stickybar"] [data-testid="stButtonGroup"] button { border-rad
 div[class*="st-key-stickybar"] [data-testid="stButtonGroup"] { gap: 6px; flex-wrap: wrap; }
 .stPlotlyChart, .stPlotlyChart * { z-index: auto; }
 .maplibregl-map, .maplibregl-canvas-container, .js-plotly-plot .plotly .modebar { z-index: 1 !important; }
+.js-plotly-plot .svg-container:has(.maplibregl-map) > svg.main-svg:last-of-type { z-index: 5 !important; pointer-events: none; }
+.js-plotly-plot .plotly .modebar { z-index: 6 !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] span { color: #e9f5ef !important; font-weight: 500; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a[aria-current="page"] span { font-weight: 700; color: #ffffff !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNavSeparator"] { border-color: rgba(255,255,255,.18); }
