@@ -1,6 +1,6 @@
 from streamlit.testing.v1 import AppTest
 import sys
-pages=["views/findings.py","views/analysis.py","views/compare.py","views/overview.py","views/farms.py","views/irrigation.py","views/crops.py","views/livestock.py","views/machinery.py","views/district.py","views/explorer.py","views/about.py"]
+pages=["views/provinces.py", "views/trends.py","views/fruits.py","views/findings.py","views/analysis.py","views/compare.py","views/overview.py","views/farms.py","views/irrigation.py","views/crops.py","views/livestock.py","views/machinery.py","views/district.py","views/explorer.py","views/about.py"]
 scen=[("All Pakistan",None,None),("Khyber Pakhtunkhwa","Peshawar Division","Khyber District"),("Punjab",None,None),("Sindh","Hyderabad Division","Badin District"),("Islamabad",None,None),("Balochistan","Loralai Division",None)]
 for p,dv,d in scen:
     for pg in pages:

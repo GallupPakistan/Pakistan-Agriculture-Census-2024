@@ -1,4 +1,6 @@
-# Pakistan Agricultural Census 2024 — Dashboard
+# Pakistan Agricultural Census 2024 Dashboard
+
+*Integrated Digital Count · Farms, Crops, Livestock & Machinery* — developed by Gallup Pakistan Digital Analytics (GPDA).
 
 Interactive Streamlit dashboard of PBS's 7th Agricultural Census 2024 (Integrated Digital Count):
 farms & land, irrigation, crops, livestock and machinery, down to 137 districts.
@@ -40,6 +42,8 @@ Note: apps on the free tier sleep after a few days without visitors; the first v
 | `lib.py` | Data loading, formatting, chart and map helpers |
 | `views/` | One file per page (Key Findings, Overview, themes, Deep-dive Analysis, Compare, District Profile, Data Explorer, About) |
 | `findings.py` | Auto-generated headline findings |
+| `data/trends.parquet`, `data/trends_series.parquet` | Census-to-census comparisons (2010/2006/2004 → 2024; tractors & tubewells 1994–2004–2024) taken from the 'At a glance' tables and Tables 15 & 17 of the PBS 2024 national and provincial reports |
+| `etl/` | Scripts that extracted the comparison tables from the report PDFs (`pdftotext -layout` output) |
 | `report.py` | PDF exports (fonts in `data/fonts`) |
 | `data/facts.parquet` | All 72 census tables, long format (one row = one published number) |
 | `data/kpi.parquet` | Key indicators per Pakistan / province / division / district, incl. Gini, crop shares, groundwater and farming-system typology |

@@ -25,6 +25,24 @@ with c2:
     order = ["BELOW 45 HP", "45-55 HP", "56-65 HP", "66-99 HP", "100 + HP"]
     hp = hp.reindex([o for o in order if o in hp.index])
     show(vbar(hp.index, hp.values, "Tractors by horse power", "Tractors", colors="#e9822b", h=420))
+section("Ownership and popular models")
+x81 = get(facts, "8.1", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+x812 = get(facts, "8.12", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value  # first block = tubewells
+own = pd.DataFrame({"a": ["Tractors", "Tubewells"], "Individually": [x81.get("OWNED INDIVIDUALLY"), x812.get("OWNED INDIVIDUALLY")],
+                    "Jointly": [x81.get("OWNED JOINTLY"), x812.get("OWNED JOINTLY")], "Co-operative": [x81.get("OWNED BY CO-OPERATIVE SOCIETIES"), x812.get("OWNED BY COOPERATIVE SOCIETIES")]})
+BR = {"8.3": "Massey Ferguson", "8.4": "", "8.5": "Ford", "8.6": "IMT / Bull Power", "8.7": "Belarus", "8.8": "", "8.9": "", "8.10": ""}
+mm = facts[facts.tid.isin(list(BR)) & (facts.admin == sel["area"]) & (facts.category == "TOTAL")].copy()
+mm["measure"] = mm.measure.astype(str)
+mm = mm[~mm.measure.str.contains("TOTAL") & (mm.value > 0)]
+def mname(r):
+    parts = r.measure.split(" | "); model = parts[-1].strip()
+    brand = parts[0].replace("NUMBER OF ", "").replace(" TRACTORS", "").title() if len(parts) > 1 else BR.get(r.tid, "")
+    brand = brand.replace("Fiat/Alghazi", "Fiat/Al-Ghazi").replace("New Holand", "New Holland")
+    return f"{model} ({brand})" if brand and brand.lower() not in model.lower() else model
+mm["model"] = mm.apply(mname, axis=1)
+c1, c2 = st.columns([2, 3])
+with c1: show(stacked(own, "a", ["Individually", "Jointly", "Co-operative"], ["Owned individually", "Owned jointly", "Co-operative societies"], "How tractors and tubewells are owned", h=300))
+with c2: show(hbar(mm, "value", "model", "Most common tractor models — top 15", "Tractors", top=15, color="#e9822b"))
 section("Tubewells and implements")
 c1, c2 = st.columns(2)
 with c1:

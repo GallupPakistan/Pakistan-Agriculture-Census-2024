@@ -15,7 +15,7 @@ c1, c2 = st.columns(2)
 with c1: show(stacked(ch, "admin", ["owner_farms", "oct_farms", "tenant_farms"], ["Owner", "Owner-cum-tenant", "Tenant"], "Tenure of farms"))
 with c2: show(stacked(ch, "admin", ["male_farms", "female_farms"], ["Male-operated", "Female-operated"], "Farms by gender of operator"))
 section("Land utilization", "how farm area is used")
-lu = get(facts, "3.4", area=sel["area"], category="TOTAL").set_index("measure").value
+lu = get(facts, "3.4", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
 parts = {"Cultivated": r.cultivated_area,
          "Culturable waste — waterlogged/saline": lu.get("FARM AREA UN-CULTIVATED | CULTURABLE WASTE | WATER LOGGED AND SALINED | AREA"),
          "Culturable waste — other": lu.get("FARM AREA UN-CULTIVATED | CULTURABLE WASTE | OTHER | AREA"),
@@ -26,8 +26,19 @@ with c1: show(hbar(d, "acres", "use", f"Farm area by use (acres)", "Acres"))
 with c2:
     dd = district_frame(sel, kpi).assign(uncult_pct=lambda x: x.uncultivated_area / x.farm_area * 100)
     map_or_note(dd, "uncult_pct", "Uncultivated share of farm area by district", "Uncultivated", sel)
+section("Who runs the farm and how land is kept", "joint farms, fallow land and completely uncultivated farms")
+x18 = get(facts, "1.8", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+x33 = get(facts, "3.3", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+x32 = get(facts, "3.2", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+kpi_cards([("Joint farms", pct(x18.get("JOINT FARMS | % OF TOTAL FARMS")), f"{fmt(x18.get('JOINT FARMS | TOTAL'))} farms run by 2+ households", "👨‍👩‍👧"),
+           ("Households on farms", fmt(x18.get("TOTAL FARMS | NUMBER OF ASSOCIATED HHs")), "associated with all farms", "🏘️"),
+           ("Current fallow", pct(x33.get("CURRENT FALLOW | % OF CULTIVATED AREA")), f"{fmt(x33.get('CURRENT FALLOW | AREA'))} acres of cultivated land rested", "🟫"),
+           ("Completely uncultivated farms", fmt(x32.get("COMPLETELY UNCULTIVATED FARMS | NUMBER")), f"{fmt(x32.get('COMPLETELY UNCULTIVATED FARMS | TOTAL AREA'))} acres", "🏜️")])
+jf = pd.DataFrame({"t": ["Individual", "2–3 households", "4–5 households", "6+ households"],
+                   "v": [x18.get("INDIVIDUAL FARMS | NUMBER"), x18.get("JOINT FARMS | WITH 2-3 HHs"), x18.get("JOINT FARMS | WITH 4-5 HHs"), x18.get("JOINT FARMS | WITH 6 OR MORE HHs")]})
+show(vbar(jf.t, jf.v, "Farms by number of households operating them", "Farms", colors="#7c3aed", h=330))
 section("Fragmentation", "farms by number of separate land pieces")
-fr = get(facts, "2.1", area=sel["area"], category="TOTAL").set_index("measure").value
+fr = get(facts, "2.1", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
 fd = pd.DataFrame({"pieces": ["Not fragmented", "2–3 pieces", "4–5 pieces", "6–9 pieces", "10 or more"],
     "farms": [fr.get("FARMS NOT FRAGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 2-3 FRAGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 4-5 FREGMENTED"),
               fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 6-9 FREGMENTED"), fr.get("NUMBER OF FRAGMENTED FARMS | REPORTING 10 OR MORE FREGMENTS")]})

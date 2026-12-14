@@ -44,7 +44,7 @@ div[class*="st-key-stickybar"] [data-testid="stButtonGroup"] { gap: 6px; flex-wr
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] span { color: #e9f5ef !important; font-weight: 500; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a[aria-current="page"] span { font-weight: 700; color: #ffffff !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNavSeparator"] { border-color: rgba(255,255,255,.18); }
-[data-testid="stSidebarHeader"] img, [data-testid="stLogo"] { height: 52px !important; max-height: 52px !important; }
+[data-testid="stSidebarHeader"] img, [data-testid="stLogo"] { height: 46px !important; max-height: 46px !important; width: auto !important; max-width: 205px !important; }
 section[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.18); }
 .sb-brand { display:flex; align-items:center; gap:10px; padding: 4px 4px 14px 4px; }
 .sb-brand .logo { width:40px; height:40px; border-radius:12px; background: linear-gradient(135deg,#f6c445,#e9822b); display:flex; align-items:center; justify-content:center; font-size:22px; }
@@ -54,7 +54,11 @@ section[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.18); }
 /* hero */
 .hero { background: radial-gradient(1200px 300px at 85% -40%, rgba(246,196,69,.35), transparent 60%), linear-gradient(120deg, #0b3b2c 0%, #14614a 55%, #1b7f5b 100%);
         border-radius: 18px; padding: 26px 30px; color: #fff; margin-bottom: 18px; box-shadow: 0 10px 28px rgba(11,59,44,.22); position: relative; overflow: hidden; }
-.hero:after { content:"🌾"; position:absolute; right:26px; top:10px; font-size:92px; opacity:.13; }
+.hero { padding-right: 250px; }
+.hero-logo { position:absolute; right:26px; top:50%; transform: translateY(-50%); width: 200px; opacity: .97; }
+@media (max-width: 900px) { .hero { padding-right: 30px; } .hero-logo { position: static; transform: none; width: 150px; margin-bottom: 10px; display:block; } }
+.sb-gpda { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.18); }
+.sb-gpda img { width: 150px; } .sb-gpda span { font-size: 11px; opacity: .75; }
 .hero h1 { color:#fff !important; font-size: 30px !important; font-weight: 800 !important; margin: 0 0 6px 0; padding: 0; letter-spacing: -.3px; }
 .hero p { margin: 0; opacity: .88; font-size: 14.5px; }
 .pill { display:inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; margin: 12px 8px 0 0;
@@ -127,6 +131,14 @@ def load():
     return facts, kpi, adm, geo
 
 @st.cache_data
+def load_trends():
+    return pd.read_parquet(os.path.join(DATA, "trends.parquet"))
+
+@st.cache_data
+def load_series():
+    return pd.read_parquet(os.path.join(DATA, "trends_series.parquet"))
+
+@st.cache_data
 def flags():
     f = pd.read_parquet(os.path.join(DATA, "flags.parquet"))
     return set(zip(f.admin, f.tid))
@@ -174,11 +186,17 @@ def norm_picker(col, key):
 # ---------- layout pieces ----------
 def inject_css(): st.markdown(CSS, unsafe_allow_html=True)
 
+@st.cache_data
+def gpda_logo_b64():
+    import base64
+    with open(os.path.join(DATA, "gpda_logo.png"), "rb") as f: return base64.b64encode(f.read()).decode()
+
 def page_header(title, sel, subtitle):
     area = scope_label(sel)
     lvl = {"Pakistan": "National", "Province": "Province", "Division": "Division", "District": "District"}[sel["level"]]
-    st.markdown(f"""<div class="hero"><h1>{title}</h1><p>{subtitle}</p>
-      <span class="pill gold">📍 {area}</span><span class="pill">{lvl} view</span><span class="pill">PBS · Agricultural Census 2024</span></div>""", unsafe_allow_html=True)
+    st.markdown(f"""<div class="hero"><img class="hero-logo" src="data:image/png;base64,{gpda_logo_b64()}" alt="Gallup Pakistan Digital Analytics"/>
+      <h1>{title}</h1><p>{subtitle}</p>
+      <span class="pill gold">📍 {area}</span><span class="pill">{lvl} view</span><span class="pill">Pakistan Agricultural Census 2024 Dashboard</span></div>""", unsafe_allow_html=True)
 
 def section(title, cap=""):
     st.markdown(f'<div class="sec"><div class="bar"></div><div class="tt">{title}</div><div class="cap">{cap}</div></div>', unsafe_allow_html=True)
@@ -229,7 +247,8 @@ def sidebar_filters():
         if v_ and st.query_params.get(k_) != v_: st.query_params[k_] = v_
         elif not v_ and k_ in st.query_params: del st.query_params[k_]
     st.sidebar.markdown('<div class="sb-foot">🔗 The page address keeps your selection — copy it to share this exact view.</div>', unsafe_allow_html=True)
-    st.sidebar.markdown('<div class="sb-foot">Source: Pakistan Bureau of Statistics, 7th Agricultural Census 2024 (Integrated Digital Count). Areas in acres.</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(f'<div class="sb-gpda"><span>Developed by</span><img src="data:image/png;base64,{gpda_logo_b64()}" alt="Gallup Pakistan Digital Analytics"/></div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="sb-foot">Pakistan Agricultural Census 2024 Dashboard · Source: Pakistan Bureau of Statistics, 7th Agricultural Census 2024 (Integrated Digital Count). Areas in acres.</div>', unsafe_allow_html=True)
     return dict(area=area, level=level, province=None if p == "All Pakistan" else p, division=dv, district=d)
 
 def scope_label(sel): return "Pakistan" if sel["level"] == "Pakistan" else short(sel["area"])

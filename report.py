@@ -15,11 +15,12 @@ class PDF(FPDF):
     def header(self):
         self.set_fill_color(*GREEN); self.rect(0, 0, 210, 30, "F")
         self.set_fill_color(*GOLD); self.rect(0, 30, 210, 1.4, "F")
-        self.set_xy(12, 8); self.set_text_color(255, 255, 255); self.set_font("dv", "B", 16); self.cell(0, 8, self.t)
-        self.set_xy(12, 17); self.set_font("dv", "", 9.5); self.cell(0, 6, self.s); self.set_y(38); self.set_text_color(20, 36, 28)
+        self.image(os.path.join(DATA, "gpda_logo.png"), x=150, y=7, w=50)
+        self.set_xy(12, 8); self.set_text_color(255, 255, 255); self.set_font("dv", "B", 16); self.cell(135, 8, self.t)
+        self.set_xy(12, 17); self.set_font("dv", "", 9.5); self.cell(135, 6, self.s); self.set_y(38); self.set_text_color(20, 36, 28)
     def footer(self):
         self.set_y(-12); self.set_font("dv", "", 7.5); self.set_text_color(*GREY)
-        self.cell(0, 5, f"Source: Pakistan Bureau of Statistics, 7th Agricultural Census 2024. Generated {datetime.date.today():%d %b %Y}.   Page {self.page_no()}", align="C")
+        self.cell(0, 5, f"Source: Pakistan Bureau of Statistics, 7th Agricultural Census 2024. Prepared by Gallup Pakistan Digital Analytics. Generated {datetime.date.today():%d %b %Y}.   Page {self.page_no()}", align="C")
 
 def clean(t): return re.sub(r"<[^>]+>", "", t)
 
@@ -45,7 +46,7 @@ def table(pdf, df, widths=None):
 
 def findings_pdf(sel):
     from findings import build, leaders
-    pdf = PDF(f"Key Findings — {scope_label(sel)}", "Agricultural Census 2024 · auto-generated summary")
+    pdf = PDF(f"Key Findings — {scope_label(sel)}", "Pakistan Agricultural Census 2024 Dashboard · auto-generated summary")
     for ic, t, txt in build(sel):
         pdf.set_font("dv", "B", 11.5); pdf.set_text_color(*GREEN); pdf.cell(0, 7, t, new_x="LMARGIN", new_y="NEXT"); pdf.set_text_color(30, 40, 35)
         rich(pdf, txt)
@@ -56,7 +57,7 @@ def findings_pdf(sel):
     return bytes(pdf.output())
 
 def profile_pdf(district, division, province, rows):
-    pdf = PDF(f"District Profile — {short(district)}", f"{short(division)} Division, {province} · Agricultural Census 2024")
+    pdf = PDF(f"District Profile — {short(district)}", f"{short(division)} Division, {province} · Pakistan Agricultural Census 2024 Dashboard")
     df = pd.DataFrame(rows)
     df["Indicator"] = df["Indicator"].str.replace("⚠️ ", "(!) ", regex=False)
     table(pdf, df, [64, 28, 30, 34, 34])

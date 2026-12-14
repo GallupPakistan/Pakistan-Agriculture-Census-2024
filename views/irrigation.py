@@ -30,6 +30,17 @@ with c2:
     other = [k for k in SRC if k not in keep]
     if other: cs["Other sources"] = cs[other].sum(axis=1); keep = keep + ["Other sources"]
     show(stacked(cs, "admin", keep, keep, "Mix of irrigation sources (% of irrigated area)"))
+section("How fully are farms irrigated", "farms by share of their cultivated land irrigated, and irrigation by season")
+x41 = get(facts, "4.1", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+lv = [("Not irrigated", "UN-IRRIGATED FARMS | NUMBER"), ("Under 51%", "FARMS REPORTING IRRIGATED AREA AS PERCENT OF CULTIVATED AREA | UNDER 51 PERCENT | NUMBER"),
+      ("51–75%", "FARMS REPORTING IRRIGATED AREA AS PERCENT OF CULTIVATED AREA | 51% TO UNDER 76% | NUMBER"), ("76–99%", "FARMS REPORTING IRRIGATED AREA AS PERCENT OF CULTIVATED AREA | 76% TO UNDER 100% | NUMBER"),
+      ("Fully (100%)", "FARMS REPORTING IRRIGATED AREA AS PERCENT OF CULTIVATED AREA | 100 PERCENT | NUMBER")]
+c1, c2 = st.columns(2)
+with c1: show(vbar([l for l, _ in lv], [x41.get(m) for _, m in lv], "Farms by share of cultivated land irrigated", "Farms", colors=["#c0392b", "#f2a600", "#9dc8f7", "#338ced", "#1b7f5b"]))
+x43 = get(facts, "4.3", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+with c2: show(vbar(["All cropped area", "Kharif", "Rabi", "Orchards"], [x43.get("CROPPED AREA | IRRIGATED | % OF TOTAL"), x43.get("KHARIF CROPS AREA | IRRIGATED | % OF TOTAL"),
+                    x43.get("RABI CROPS AREA | IRRIGATED | % OF TOTAL"), x43.get("ORCHARD AREA | IRRIGATED | % OF TOTAL")], "Irrigated share of cropped area by season (%)", None,
+                   text_fmt=lambda v: f"{v:.0f}%", colors=["#1b7f5b", "#e9822b", "#257de0", "#008a17"]))
 section("Irrigation coverage by district")
 map_or_note(district_frame(sel, kpi), "irrigated_pct", "Irrigated share of cultivated area (%)", "Irrigated", sel)
 section("Tubewells by power source", "share of tubewells")

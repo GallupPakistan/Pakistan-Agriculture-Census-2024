@@ -14,6 +14,17 @@ with sticky_bar("ls"):
 c1, c2 = st.columns([3, 2])
 with c1: map_or_note(district_frame(sel, kpi), col, f"{sp} by district{suf}", sp + suf, sel)
 with c2: show(compare_chart(sel, kpi, col, sp + suf))
+section("Milk animals", "households keeping milch cows and buffaloes (Table 7.9)")
+x79 = get(facts, "7.9", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+hh_f, hh_n = x79.get("TOTAL MILCH COWS AND BUFFALOES | NO.OF HH REPORTING | FARM HOUSEHOLD"), x79.get("TOTAL MILCH COWS AND BUFFALOES | NO.OF HH REPORTING | NON FARM HOUSEHO")
+if hh_n is None: hh_n = next((v for m, v in x79.items() if "NON FARM" in m), None)
+kpi_cards([("Households with milch animals", fmt(x79.get("TOTAL MILCH COWS AND BUFFALOES | NO.OF HH REPORTING | TOTAL")), "", "🏠"),
+           ("…of which non-farm households", pct(hh_n / (hh_f + hh_n) * 100, 0) if (hh_f and hh_n) else "–", f"{fmt(hh_n)} households without a farm", "🏘️"),
+           ("Milch cows only", fmt(x79.get("MILCH COWS ONLY | NO.OF ANIMALS")), f"in {fmt(x79.get('MILCH COWS ONLY | NO.OF HOUSEHOLD REPORTING'))} households", "🐄"),
+           ("Milch buffaloes only", fmt(x79.get("MILCH BUFFALOES ONLY | NO.OF ANIMALS")), f"in {fmt(x79.get('MILCH BUFFALOES ONLY | NO.OF HOUSEHOLD REPORTING'))} households", "🐃")])
+yk = get(facts, "7.14", area=sel["area"], category="TOTAL").drop_duplicates("measure", keep="first").set_index("measure").value
+if yk.get("TOTAL YAKS/DZO/DZOMO | NUMBER OF ANIMALS", 0) and yk.get("TOTAL YAKS/DZO/DZOMO | NUMBER OF ANIMALS", 0) > 0:
+    insight(f"{scope_label(sel)} also has <b>{fmt(yk['TOTAL YAKS/DZO/DZOMO | NUMBER OF ANIMALS'])}</b> yaks / dzo kept by <b>{fmt(yk.get('TOTAL YAKS/DZO/DZOMO | NUMBER OF HOUSEHOLD REPORTING'))}</b> households (mountain districts of KP, Table 7.14).")
 BT = {"Cattle": "7.10", "Buffaloes": "7.11", "Sheep": "7.12", "Goats": "7.13"}
 HT = {"Cattle": "7.2", "Buffaloes": "7.3", "Sheep": "7.4", "Goats": "7.5"}
 if sp in BT:

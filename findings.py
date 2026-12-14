@@ -1,6 +1,6 @@
 """Auto-generated headline findings for any area (used by the Key Findings page and the PDF)."""
 import pandas as pd, numpy as np
-from lib import load, row, short, fmt, pct, irrigation_sources, parent_of, children
+from lib import load, row, short, fmt, pct, irrigation_sources, parent_of, children, load_trends
 
 SPECIES = {"cattle": "cattle", "buffaloes": "buffaloes", "goats": "goats", "sheep": "sheep", "camels": "camels", "asses": "asses"}
 CROPN = ["wheat", "rice", "cotton", "sugarcane", "maize", "fodder", "vegetables", "orchards", "oilseeds", "pulses", "jowar_bajra"]
@@ -24,6 +24,14 @@ def build(sel):
         add("🏡", "Scale", f"Pakistan has <b>{fmt(r.farms)}</b> farms operating <b>{fmt(r.farm_area)}</b> acres, of which <b>{fmt(r.cultivated_area)}</b> acres are cultivated.")
     else:
         add("🏡", "Scale", f"{name} has <b>{fmt(r.farms)}</b> farms on <b>{fmt(r.farm_area)}</b> acres — <b>{r.farms / pk.farms * 100:.1f}%</b> of Pakistan's farms and <b>{r.farm_area / pk.farm_area * 100:.1f}%</b> of its farm area.")
+    # 1b change since previous census (published for Pakistan and provinces)
+    if a in ("Pakistan", "Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan"):
+        T = load_trends(); t = T[T.area == a].set_index("item")
+        g = lambda i: t.loc[i, "pct"]
+        sg = lambda v: f"{'+' if v >= 0 else ''}{v:.0f}%"
+        add("📈", "Change since the last census", f"Since 2010, farms changed by <b>{sg(g('Number of farms'))}</b>, cultivated area by <b>{sg(g('Cultivated area (acres)'))}</b>, "
+            f"wheat area by <b>{sg(g('Wheat area (acres)'))}</b> and cotton area by <b>{sg(g('Cotton area (acres)'))}</b>. Since 2006 cattle grew <b>{sg(g('Total cattle'))}</b> and goats "
+            f"<b>{sg(g('Total goats'))}</b>; since 2004 tractors grew <b>{sg(g('Total tractors'))}</b>.")
     # 2 smallholders / inequality
     t = (f"<b>{r.small_farm_pct:.0f}%</b> of farms are smaller than 5 acres but hold only <b>{r.small_farm_area_pct:.0f}%</b> of farm area, "
          f"while farms of 25 acres and more (<b>{r.large_farm_pct:.1f}%</b> of farms) hold <b>{r.large_farm_area_pct:.0f}%</b>. Average farm size is <b>{r.avg_farm_size:.1f} acres</b>.")
@@ -42,6 +50,14 @@ def build(sel):
         nm = lambda c: c.replace("_", "/").title()
         add("🌾", "What is grown", f"<b>{nm(srt[0][0])}</b> takes <b>{srt[0][1]:.0f}%</b> of cropped area, followed by {nm(srt[1][0]).lower()} ({srt[1][1]:.0f}%) and {nm(srt[2][0]).lower()} ({srt[2][1]:.0f}%). "
             f"Cropping intensity is <b>{r.cropping_intensity:.0f}%</b> — on average land carries {r.cropping_intensity / 100:.1f} crops a year.")
+    # 4b fruits
+    f4 = facts[(facts.tid == "6.4") & (facts.admin == a) & (facts.measure == "NUMBER OF FRUIT TREES | TOTAL")]
+    f4 = f4[~f4.category.isin(["GRAPES", "BANANA"])].dropna(subset=["value"])
+    if len(f4) and f4.value.sum() > 0:
+        f4 = f4.sort_values("value", ascending=False); tot = f4.value.sum()
+        nm = lambda c: str(c).title().replace("Kino/Fruiter", "kinnow").lower()
+        add("🍊", "Fruits & orchards", f"<b>{fmt(r.orchard_area)}</b> acres of orchards and <b>{fmt(tot)}</b> fruit trees. The leading fruits are <b>{nm(f4.category.iloc[0])}</b> ({f4.value.iloc[0] / tot * 100:.0f}% of trees)"
+            + (f", {nm(f4.category.iloc[1])} ({f4.value.iloc[1] / tot * 100:.0f}%) and {nm(f4.category.iloc[2])} ({f4.value.iloc[2] / tot * 100:.0f}%)." if len(f4) > 2 else "."))
     # 5 livestock
     sp = {k: r[k] for k in SPECIES if pd.notna(r[k])}
     if sp and r.livestock_total > 0:
